@@ -1,0 +1,7 @@
+{
+  "name": "VS Code",
+  "exe": "Code.exe",
+  "sleep": "yes",
+  "breaks": "Nothing found. It stays awake while a program runs in its terminal.",
+  "tested": "1.148.0"
+}
