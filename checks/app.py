@@ -4,6 +4,7 @@
   python checks/app.py vscode 30     sleep for 30 seconds, then wake
   python checks/app.py chrome 30
   python checks/app.py edge 30
+  python checks/app.py vscode test   the menu's "Test an app for 1 minute"
 
 Runs where nobody sees it, and app-sleep is told to touch only the copy. There is no screen there, so this cannot check
 the rule that an app you can see stays awake.
@@ -100,6 +101,24 @@ def works(name, page, file, i, before_text):
         step("another site loads", until(lambda: "Example" in (t.js("document.title") or ""), 30))
 
 
+def minute(app, first, main_window):
+    exe, out = psutil.Process(first).name(), os.path.join(tempfile.gettempdir(), f"appsleep_test_{first}.txt")
+    u.ShowWindowAsync(main_window, MINIMIZE)
+    time.sleep(1)
+    sleeper = App(["cmd", "/c", os.path.abspath(SLEEPER), "--test", exe, "--only", str(first), ">", out, "2>&1"])
+    try:
+        until(lambda: any(frozen(app).values()), 20)
+        start = time.time()
+        step("asleep", True)
+        until(lambda: not any(frozen(app).values()), 90)
+        step(f"woke by itself after {time.time() - start:.0f} s", 50 < time.time() - start < 75)
+    finally:
+        sleeper.close()
+        with open(out) as f:
+            print("     it said:", f.read().strip())
+        os.remove(out)
+
+
 def main(name, seconds):
     with (wake.vscode() if name == "vscode" else browser(BROWSERS[name])) as (app, page, file):
         first = next(p for p in app.pids() if psutil.Process(p).ppid() not in app.pids())
@@ -110,6 +129,8 @@ def main(name, seconds):
         else:
             page.js("document.querySelector('textarea').focus()")
             page.type(text)
+        if seconds == "test":
+            return minute(app, first, main_window)
         sleeper = App([SLEEPER, "--always", "--unused", "5", "--only", str(first)])
         try:
             u.ShowWindowAsync(main_window, MINIMIZE)
@@ -141,4 +162,4 @@ def main(name, seconds):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1], float(sys.argv[2]))
+    main(sys.argv[1], sys.argv[2] if sys.argv[2] == "test" else float(sys.argv[2]))
