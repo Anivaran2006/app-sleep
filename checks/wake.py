@@ -46,9 +46,10 @@ def check(page, file, i, seconds, app):
     replace_all(page, bad)
     until(lambda: page.js(TEXT) == bad and page.js(ERRORS), 30)
     before, ram = set(app.pids()), ram_mb(app.pids())
-    ram_asleep, free = None, psutil.virtual_memory().available
+    asleep, ram_asleep, free = 0, None, psutil.virtual_memory().available
     if seconds:
         app.sleep()
+        asleep = len(app.asleep)
         time.sleep(seconds)
         ram_asleep = ram_mb(before)
         free = psutil.virtual_memory().available - free
@@ -71,7 +72,7 @@ def check(page, file, i, seconds, app):
     return {"asleep_s": seconds, "ok": kept, "ram_mb": round(ram), "ram_asleep_mb": ram_asleep and round(ram_asleep),
             "pc_free_change_mb": round(free / 2**20) if seconds else None,
             "reply_s": round(reply, 2), "typing_s": round(typed, 2), "error_checker_s": round(checker, 2),
-            "gone": len(before - after), "new": len(after - before), "notices": page.js(NOTICES)}
+            "asleep": asleep, "processes": len(before), "gone": len(before - after), "new": len(after - before), "notices": page.js(NOTICES)}
 
 
 def main():
