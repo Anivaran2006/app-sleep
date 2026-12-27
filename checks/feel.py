@@ -1,7 +1,8 @@
 """Does the app you are using get faster when the unused ones sleep?
 
   python checks/feel.py                on a real 8 GB laptop
-  python checks/feel.py --take 8000    on a bigger one: hold 8000 MB so that less is left (slows the PC while it runs)
+  python checks/feel.py --take 3000    on a bigger one: hold 3000 MB so that memory runs short (slows the PC for minutes).
+                                       Use about 1000 less than what Task Manager shows as available.
 
 Unused apps: a separate Chrome with six sites. App in use: another separate Chrome with ten heavy tabs, which we switch
 between for 20 seconds. Order is awake, asleep, asleep, awake, so that drift over time does not favour either side.
