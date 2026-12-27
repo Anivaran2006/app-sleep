@@ -2,6 +2,7 @@
 
 Each number is one sleep in seconds. 0 means: do every step but do not sleep, for comparison.
 """
+import contextlib
 import json
 import os
 import shutil
@@ -75,7 +76,9 @@ def check(page, file, i, seconds, app):
             "asleep": asleep, "processes": len(before), "gone": len(before - after), "new": len(after - before), "notices": page.js(NOTICES)}
 
 
-def main():
+@contextlib.contextmanager
+def vscode():
+    """A fresh VS Code with one open file. Gives the app, its page and the file."""
     tmp = tempfile.mkdtemp(prefix="appsleep_")
     user = os.path.join(tmp, "user")
     os.makedirs(os.path.join(user, "User"))
@@ -93,16 +96,18 @@ def main():
             until(lambda: "const n" in page.js(TEXT), 60)
             time.sleep(10)
             page.js("document.querySelector('.monaco-editor .native-edit-context, .monaco-editor textarea').focus()")
-            for i, seconds in enumerate(map(float, sys.argv[1:]), 1):
-                try:
-                    print(json.dumps(check(page, file, i, seconds, app)), flush=True)
-                except Exception as e:
-                    app.wake()
-                    print(json.dumps({"asleep_s": seconds, "ok": False, "error": repr(e), "text": page.js(TEXT),
-                                      "errors": page.js(ERRORS), "notices": page.js(NOTICES)}), flush=True)
+            yield app, page, file
     finally:
         time.sleep(1)
         shutil.rmtree(tmp, ignore_errors=True)
 
 
-main()
+if __name__ == "__main__":
+    with vscode() as (app, page, file):
+        for i, seconds in enumerate(map(float, sys.argv[1:]), 1):
+            try:
+                print(json.dumps(check(page, file, i, seconds, app)), flush=True)
+            except Exception as e:
+                app.wake()
+                print(json.dumps({"asleep_s": seconds, "ok": False, "error": repr(e), "text": page.js(TEXT),
+                                  "errors": page.js(ERRORS), "notices": page.js(NOTICES)}), flush=True)

@@ -75,4 +75,5 @@ def main(sleep, port):
         shutil.rmtree(profile, ignore_errors=True)
 
 
-main(sys.argv[1] == "sleep", int(os.environ.get("CHECK_PORT", 9391)))
+if __name__ == "__main__":
+    main(sys.argv[1] == "sleep", int(os.environ.get("CHECK_PORT", 9391)))
