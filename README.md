@@ -23,14 +23,14 @@ there, and typing, error checking and saving worked. After the long sleeps, typi
 memory on the PC rose by about 800 to 1060 MB the first time a fresh VS Code slept. Not covered: extensions, and programs
 running in its terminal.
 
-**Chrome processes.** Two runs with sleep, two without, six sites each. After the loading stage, 11 and 12 processes ended
+**Chrome processes.** Two runs with sleep, two without, six sites each. After the loading stage, 13 and 12 processes ended
 in the runs with sleep, and 18 and 12 in the runs without. All ended normally (exit code 0), and all six pages stayed open.
 
 **Frozen windows.** While Chrome slept, 5 of its 10 windows stopped answering messages. A program that sends a message to
 every window, and sets no time limit, would wait until Chrome wakes.
 
 **What the rules leave to sleep.** The app in use, chat apps, and anything playing sound must stay awake. An app without a
-window cannot be woken by a click. On the laptop we looked at, that left less than 0.4 GB in ordinary apps.
+window cannot be woken by a click. On the laptop we looked at, that left about 0.6 GB, all in small tools.
 
 ## Still unknown
 
