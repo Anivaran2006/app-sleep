@@ -9,21 +9,13 @@ import tempfile
 import threading
 import time
 
-from hidden import App, desktop, ok, u
+from hidden import App, desktop, ok, u, windows
 from page import targets, until
 
 CHROME = r"C:\Program Files\Google\Chrome\Application\chrome.exe"
 PORT = 9395
-ENUM = C.WINFUNCTYPE(W.BOOL, W.HWND, W.LPARAM)
-u.EnumDesktopWindows.argtypes = [W.HANDLE, ENUM, W.LPARAM]
 u.SendMessageTimeoutW.argtypes = [W.HWND, W.UINT, W.WPARAM, W.LPARAM, W.UINT, W.UINT, C.c_void_p]
 u.SendMessageTimeoutW.restype = C.c_size_t
-
-
-def windows():
-    found = []
-    u.EnumDesktopWindows(desktop(), ENUM(lambda h, _: found.append(h) or True), 0)
-    return found
 
 
 def silent(hwnds):
@@ -44,7 +36,10 @@ def run():
             print("windows:", len(every))
             print("awake, windows that do not answer:", silent(every))
             app.sleep()
-            print("asleep, windows that do not answer:", silent(every))
+            print(f"helpers asleep ({len(app.asleep)} of {len(app.pids())} processes), windows that do not answer:", silent(every))
+            app.wake()
+            app.sleep(helpers_only=False)
+            print("everything asleep, windows that do not answer:", silent(every))
             app.wake()
             time.sleep(2)
             print("awake again, windows that do not answer:", silent(every))
