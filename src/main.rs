@@ -44,23 +44,30 @@ fn main() {
             _ = AttachConsole(ATTACH_PARENT_PROCESS);
         }
     }
-    let (options, status) = match read_arguments(std::env::args().skip(1)) {
+    let (options, status, test) = match read_arguments(std::env::args().skip(1)) {
         Ok(found) => found,
         Err(why) => {
-            eprintln!("{why}\n\nUse: app-sleep [--status] [--unused SECONDS] [--always] [--only PROCESS_ID]");
+            eprintln!("{why}\n\nUse: app-sleep [--status] [--unused SECONDS] [--always] [--only PROCESS_ID] [--test PROGRAM.EXE]");
             std::process::exit(2);
         }
     };
-    if let Err(e) = run(options, status) {
+    if let Err(e) = run(options, status, test) {
         say(&format!("App Sleep had to stop: {}", e.message()));
         std::process::exit(1);
     }
 }
 
-fn read_arguments(mut args: impl Iterator<Item = String>) -> std::result::Result<(Options, bool), String> {
+/// The options, whether to print the status only, and a program to test right away.
+type Arguments = (Options, bool, Option<String>);
+
+fn read_arguments(mut args: impl Iterator<Item = String>) -> std::result::Result<Arguments, String> {
     let mut options = Options { unused: rules::UNUSED, always: false, only: None };
-    let mut status = false;
+    let (mut status, mut test) = (false, None);
     while let Some(arg) = args.next() {
+        if arg == "--test" {
+            test = Some(args.next().ok_or("--test needs a program, such as Code.exe")?);
+            continue;
+        }
         let mut number = || args.next().and_then(|n| n.parse::<u32>().ok()).ok_or(format!("{arg} needs a number"));
         match arg.as_str() {
             "--status" => status = true,
@@ -70,10 +77,10 @@ fn read_arguments(mut args: impl Iterator<Item = String>) -> std::result::Result
             _ => return Err(format!("I do not know {arg}")),
         }
     }
-    Ok((options, status))
+    Ok((options, status, test))
 }
 
-fn run(options: Options, status: bool) -> Result<()> {
+fn run(options: Options, status: bool, test: Option<String>) -> Result<()> {
     unsafe {
         _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok()?;
@@ -124,7 +131,10 @@ fn run(options: Options, status: bool) -> Result<()> {
             _ = SetWinEventHook(event, event, None, Some(switched), 0, 0, WINEVENT_OUTOFCONTEXT);
         }
         SetTimer(Some(hwnd), 1, EVERY_MS, None);
-        engine(Engine::tick);
+        match test {
+            Some(program) => println!("{}", engine(|e| e.try_app(&program)).unwrap_or_default()),
+            None => _ = engine(Engine::tick),
+        }
         let mut m = MSG::default();
         while GetMessageW(&mut m, None, 0, 0).as_bool() {
             _ = TranslateMessage(&m);
@@ -254,9 +264,11 @@ mod tests {
     #[test]
     fn arguments_are_read() {
         let read = |line: &str| read_arguments(line.split_whitespace().map(String::from));
-        let (o, status) = read("--status --unused 5 --always --only 42").unwrap();
+        let (o, status, test) = read("--status --unused 5 --always --only 42 --test Code.exe").unwrap();
         assert!(status && o.always && o.only == Some(42) && o.unused == Duration::from_secs(5));
+        assert_eq!(test.as_deref(), Some("Code.exe"));
         assert!(read("--unused").is_err());
+        assert!(read("--test").is_err());
         assert!(read("--nonsense").is_err());
     }
 }
