@@ -13,7 +13,7 @@ use engine::{Engine, Options};
 use windows::core::{w, Result, HSTRING, PCWSTR};
 use windows::Win32::Foundation::*;
 use windows::Win32::System::Com::{CoInitializeEx, COINIT_APARTMENTTHREADED};
-use windows::Win32::System::Console::{AttachConsole, ATTACH_PARENT_PROCESS};
+use windows::Win32::System::Console::{AttachConsole, GetStdHandle, ATTACH_PARENT_PROCESS, STD_OUTPUT_HANDLE};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Threading::CreateMutexW;
 use windows::Win32::UI::Accessibility::{SetWinEventHook, HWINEVENTHOOK};
@@ -38,7 +38,12 @@ fn engine<T>(f: impl FnOnce(&mut Engine) -> T) -> Option<T> {
 }
 
 fn main() {
-    unsafe { _ = AttachConsole(ATTACH_PARENT_PROCESS) };
+    unsafe {
+        // Print to the terminal we were started from, unless the output already goes to a file.
+        if GetStdHandle(STD_OUTPUT_HANDLE).is_ok_and(|h| h.is_invalid()) {
+            _ = AttachConsole(ATTACH_PARENT_PROCESS);
+        }
+    }
     let (options, status) = match read_arguments(std::env::args().skip(1)) {
         Ok(found) => found,
         Err(why) => {
@@ -76,14 +81,16 @@ fn run(options: Options, status: bool) -> Result<()> {
             say("App Sleep needs Windows 11.");
             return Ok(());
         };
+        let testing = options.only.is_some();
         let mut e = Engine::new(apps::load(), freezer, options);
         if status {
             e.look()?;
             println!("{}", e.lines().join("\n"));
             return Ok(());
         }
+        // A test that touches one app only may run next to the real thing.
         let _one = CreateMutexW(None, false, w!("Local\\AppSleep"))?;
-        if GetLastError() == ERROR_ALREADY_EXISTS {
+        if GetLastError() == ERROR_ALREADY_EXISTS && !testing {
             say("App Sleep is already running. Look for the moon next to the clock.");
             return Ok(());
         }
