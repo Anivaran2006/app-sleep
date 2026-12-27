@@ -57,8 +57,8 @@ for fn, res, args in (
     (k.GetExitCodeProcess, W.BOOL, [W.HANDLE, C.c_void_p]),
     (k.ResumeThread, W.DWORD, [W.HANDLE]),
     (k.CloseHandle, W.BOOL, [W.HANDLE]),
-    (nt.NtSuspendProcess, C.c_long, [W.HANDLE]),
-    (nt.NtResumeProcess, C.c_long, [W.HANDLE]),
+    (nt.NtCreateProcessStateChange, C.c_long, [C.c_void_p, W.DWORD, C.c_void_p, W.HANDLE, C.c_uint64]),
+    (nt.NtChangeProcessState, C.c_long, [W.HANDLE, W.HANDLE, C.c_int, C.c_void_p, C.c_size_t, C.c_uint64]),
     (ps.EmptyWorkingSet, W.BOOL, [W.HANDLE]),
 ):
     fn.restype, fn.argtypes = res, args
@@ -86,6 +86,43 @@ def desktop():
         _desk = ok(u.CreateDesktopW("checks", None, None, 0, 0x10000000, None))
         _name = name.value + "\\checks"
     return _desk
+
+
+ENUM = C.WINFUNCTYPE(W.BOOL, W.HWND, W.LPARAM)
+u.EnumDesktopWindows.argtypes = [W.HANDLE, ENUM, W.LPARAM]
+u.EnumChildWindows.argtypes = [W.HWND, ENUM, W.LPARAM]
+u.GetWindowThreadProcessId.argtypes = [W.HWND, C.c_void_p]
+
+
+def windows():
+    """Every window on the private desktop, with the process that owns it."""
+    found = {}
+
+    def add(h, _):
+        pid = W.DWORD()
+        u.GetWindowThreadProcessId(h, C.byref(pid))
+        found[h] = pid.value
+        return True
+
+    u.EnumDesktopWindows(desktop(), ENUM(add), 0)
+    for h in list(found):
+        u.EnumChildWindows(h, ENUM(add), 0)
+    return found
+
+
+def freeze(pid):
+    """Suspend a process. Windows wakes it again when the returned handle closes, even if this script crashes."""
+    process, state = k.OpenProcess(0x1F0FFF, False, pid), W.HANDLE()
+    if not process:
+        return None
+    done = (nt.NtCreateProcessStateChange(C.byref(state), 0x02000000, None, process, 0) == 0
+            and nt.NtChangeProcessState(state, process, 0, None, 0, 0) == 0)
+    if done:
+        ps.EmptyWorkingSet(process)
+    elif state:
+        k.CloseHandle(state)
+    k.CloseHandle(process)
+    return state if done else None
 
 
 class App:
@@ -118,28 +155,16 @@ class App:
         ok(k.QueryInformationJobObject(self.job, 3, C.byref(info), C.sizeof(info), None))
         return list(info.pids[: info.count])
 
-    def sleep(self, trim=True):
-        """Suspend every process, looking again until no new one appeared, then push their memory out."""
-        while True:
-            new = [p for p in self.pids() if p not in self.asleep]
-            if not new:
-                break
+    def sleep(self, helpers_only=True):
+        """Freeze it, looking again until no new process appeared. Processes that own a window stay awake by default."""
+        keep = set(windows().values()) if helpers_only else set()
+        while new := [p for p in self.pids() if p not in self.asleep and p not in keep]:
             for p in new:
-                h = k.OpenProcess(0x1F0FFF, False, p)
-                if h and nt.NtSuspendProcess(h) == 0:
-                    self.asleep[p] = h
-                else:
-                    self.asleep[p] = None  # it ended in between
-                    if h:
-                        k.CloseHandle(h)
-        if trim:
-            for h in filter(None, self.asleep.values()):
-                ps.EmptyWorkingSet(h)
+                self.asleep[p] = freeze(p)
 
     def wake(self):
-        for h in filter(None, self.asleep.values()):
-            nt.NtResumeProcess(h)
-            k.CloseHandle(h)
+        for state in filter(None, self.asleep.values()):
+            k.CloseHandle(state)
         self.asleep = {}
 
     def close(self):
