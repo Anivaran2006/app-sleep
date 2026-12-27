@@ -19,6 +19,7 @@ import tempfile
 import time
 
 import psutil
+import websocket
 
 import wake
 from processes import role
@@ -94,6 +95,7 @@ def works(name, page, file, i, before_text):
         step("typing, error checking and saving work", True)
     else:
         step("typed text is still there", page.js("document.querySelector('textarea').value") == before_text)
+        page.call("Page.bringToFront")  # browsers slow down the timers of a tab that is not in front
         n = page.js("n")
         step("the page runs again", until(lambda: page.js("n") > n, 10))
         t = Page(until(lambda: [t for t in targets(wake.PORT) if "github" in t["url"]][0], 10))
@@ -131,11 +133,13 @@ def main(name, seconds):
             page.type(text)
         if seconds == "test":
             return minute(app, first, main_window)
-        sleeper = App([SLEEPER, "--always", "--unused", "5", "--only", str(first)])
+        sleeper = App([SLEEPER, "--always", "--unused", "60", "--only", str(first)])
         try:
             u.ShowWindowAsync(main_window, MINIMIZE)
             time.sleep(1)
-            step("minimized it says: " + (says := reason(first)), "can sleep" in says)
+            # Edge starts other programs for a moment now and then, and rightly stays awake for that long.
+            until(lambda: "can sleep" in reason(first), 60)
+            step("minimized it says that it can sleep", True)
             ram = wake.ram_mb(app.pids())
             start = time.time()
             until(lambda: any(frozen(app).values()), 150)
@@ -151,7 +155,10 @@ def main(name, seconds):
             u.ShowWindowAsync(main_window, RESTORE)
             until(lambda: not any(frozen(app).values()), 20, step=0.02)
             step(f"opening the window woke it in {time.time() - start:.2f} s", True)
-            works(name, page, file, 1, text)
+            try:
+                works(name, page, file, 1, text)
+            except (TimeoutError, websocket.WebSocketException):
+                step(f"it works after waking, {sum(frozen(app).values())} processes were asleep again", False)
             u.ShowWindowAsync(main_window, MINIMIZE)
             until(lambda: any(frozen(app).values()), 150)
             sleeper.close()
