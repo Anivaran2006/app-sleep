@@ -23,7 +23,8 @@ struct Open {
     pids: Vec<u32>,
     facts: Facts,
     used: Instant,
-    busy: Instant,
+    /// When it last used the internet, as far as we have seen.
+    busy: Option<Instant>,
     moved: (Instant, u64),
     network: Option<u32>,
     asleep: Option<Asleep>,
@@ -111,7 +112,7 @@ impl Engine {
                 runs_others,
                 helpers: pids.iter().filter(|p| !windows.owners.contains(p)).count(),
                 unused: now - o.used,
-                quiet: now - o.busy,
+                quiet: o.busy.map_or(Duration::MAX, |t| now - t),
             };
             o.pids = pids;
             open.insert(id, o);
@@ -209,8 +210,7 @@ impl Engine {
         if facts.in_view {
             return format!("{exe} is on screen. Minimize it, then try again.");
         }
-        // A new look always starts with "used the internet just now", so leave that rule out here.
-        if let Some(why) = (Facts { quiet: rules::QUIET, ..facts }).must_stay_awake() {
+        if let Some(why) = facts.must_stay_awake() {
             return format!("{exe} cannot sleep now: {why}.");
         }
         match self.sleep(id, Some(Instant::now() + TRY_FOR)) {
@@ -239,7 +239,7 @@ impl Open {
             pids: vec![],
             facts,
             used: now,
-            busy: now,
+            busy: None,
             moved: (now, 0),
             network: None,
             asleep: None,
@@ -258,7 +258,7 @@ impl Open {
         };
         let seconds = (now - self.moved.0).as_secs_f64().max(0.1);
         if bytes.saturating_sub(self.moved.1) as f64 / seconds > rules::BUSY_BYTES_PER_SECOND as f64 {
-            self.busy = now;
+            self.busy = Some(now);
         }
         self.moved = (now, bytes);
     }
@@ -266,7 +266,6 @@ impl Open {
     fn wake(&mut self) {
         if self.asleep.take().is_some() {
             self.used = Instant::now();
-            self.busy = self.used;
         }
     }
 }
