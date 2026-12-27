@@ -154,7 +154,9 @@ pub fn windows() -> Windows {
             let mut children: Vec<HWND> = vec![];
             _ = EnumChildWindows(Some(w), Some(collect), LPARAM(&mut children as *mut _ as isize));
             found.owners.extend(children.into_iter().map(owner));
-            if IsWindowVisible(w).as_bool() && GetWindowLongW(w, GWL_EXSTYLE) as u32 & WS_EX_TOOLWINDOW.0 == 0 {
+            let style = |which| GetWindowLongW(w, which) as u32;
+            // Not IsWindowVisible: it always says no where there is no screen, as in our checks.
+            if style(GWL_STYLE) & WS_VISIBLE.0 != 0 && style(GWL_EXSTYLE) & WS_EX_TOOLWINDOW.0 == 0 {
                 found.openable.insert(pid);
                 if can_be_seen(w) {
                     found.in_view.insert(pid);
