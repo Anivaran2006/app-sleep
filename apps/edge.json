@@ -1,0 +1,7 @@
+{
+  "name": "Microsoft Edge",
+  "exe": "msedge.exe",
+  "sleep": "yes",
+  "breaks": "Notifications from websites, such as mail and web chat, wait until you open it. Slow downloads may be missed.",
+  "tested": "159.0.4402.78"
+}
