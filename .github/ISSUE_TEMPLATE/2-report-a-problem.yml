@@ -1,0 +1,15 @@
+name: Report a problem
+description: An app did not wake properly, or slept when it should not
+labels: ["bug"]
+body:
+  - type: input
+    id: app
+    attributes: { label: "Which app and version?" }
+    validations: { required: true }
+  - type: textarea
+    id: what
+    attributes: { label: "What happened?" }
+    validations: { required: true }
+  - type: textarea
+    id: status
+    attributes: { label: "What does the moon menu say?", description: "Copy the lines about your apps." }

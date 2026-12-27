@@ -1,0 +1,12 @@
+name: Ask for an app
+description: An app you use should be able to sleep
+title: "Add "
+labels: ["add an app"]
+body:
+  - type: input
+    id: app
+    attributes: { label: "Which app?" }
+    validations: { required: true }
+  - type: textarea
+    id: tried
+    attributes: { label: "Did you test it?", description: "Moon icon, then \"Test an app for 1 minute\". Say what you saw. \"Not tried\" is fine." }
