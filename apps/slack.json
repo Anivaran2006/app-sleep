@@ -1,0 +1,6 @@
+{
+  "name": "Slack",
+  "exe": "slack.exe",
+  "sleep": "no",
+  "breaks": "Messages and calls would not arrive."
+}

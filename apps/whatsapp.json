@@ -1,0 +1,6 @@
+{
+  "name": "WhatsApp",
+  "exe": "WhatsApp.Root.exe",
+  "sleep": "no",
+  "breaks": "Messages and calls would not arrive."
+}

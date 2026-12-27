@@ -1,0 +1,6 @@
+{
+  "name": "Microsoft Teams",
+  "exe": "ms-teams.exe",
+  "sleep": "no",
+  "breaks": "Messages and calls would not arrive."
+}
