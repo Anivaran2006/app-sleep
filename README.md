@@ -1,58 +1,83 @@
-# App Sleep (working name)
+# App Sleep
 
-**Status: testing the idea. There is no app yet.**
+**Puts the Windows apps you are not using to sleep when memory runs short. Open one, and it wakes up where you left it.**
 
-The idea: when memory runs short on Windows, put the apps you are not using to sleep, and wake them when you click on
-them. Before building it, four questions need an answer.
+Free. No account. It sends nothing anywhere.
 
-| Question | Answer so far (27 Dec 2026) |
+> **Early version.** It works in our tests, but nobody has measured yet whether an 8 GB laptop feels faster with it.
+> [Help us find out](docs/issues/15-measure-whether-an-8-gb-laptop-gets-faster.md).
+
+[How it works](#how-it-works) | [Apps](#apps) | [Questions](#questions) | [Help out](#help-out)
+
+## How it works
+
+1. Start `app-sleep.exe`. A moon appears next to the clock.
+2. Work as usual. When less than a fifth of your memory is free, the app you have not used for longest falls asleep. One at
+   a time, and only after 10 minutes without use.
+3. Open the sleeping app. It wakes up.
+
+Click the moon to see what is asleep, wake everything, or pause.
+
+An app always stays awake while
+
+- you can see it on a screen,
+- it plays sound or uses the microphone,
+- it is downloading,
+- it runs another program, such as a build in the VS Code terminal,
+- or it has no window you could open to wake it.
+
+Only apps on the list below can sleep. Windows' own programs never do.
+
+## Apps
+
+| Can sleep | What we saw |
 | --- | --- |
-| 1. Do apps work after waking? | VS Code: yes, 15 of 15 times. WhatsApp, Discord and Spotify: not tested |
-| 2. Is enough memory left if chat apps stay awake? | Doubtful. One look at one laptop only |
-| 3. Does an 8 GB laptop feel faster? | Not tested. `checks/feel.py` is ready |
-| 4. Why are browser processes gone after waking? | Chrome ends spare helpers anyway. Nothing breaks |
+| VS Code | Nothing broke. It stays awake while a program runs in its terminal |
+| Google Chrome | Worked after waking. Notifications from websites, such as mail and web chat, wait until you open it |
+| Microsoft Edge | The same as Chrome |
 
-The app gets built only if 1 and 3 are a clear yes.
+**These stay awake on purpose:** WhatsApp, Discord, Microsoft Teams, Slack and Telegram. Asleep, they would miss messages
+and calls.
 
-## What we measured
+**Not tested yet:** Spotify. For any other app, [test it yourself](CONTRIBUTING.md#add-an-app). It takes 10 minutes and no
+programming.
 
-On a 16 GB laptop with Windows 11.
+## Questions
 
-**VS Code (1.148.0).** 13 sleeps of 5 seconds, one of 10 minutes, one of 20 minutes. Each time the unsaved text was still
-there, and typing, error checking and saving worked. After the long sleeps, typing answered within 0.6 seconds. Free
-memory on the PC rose by about 800 to 1060 MB the first time a fresh VS Code slept. Not covered: extensions, and programs
-running in its terminal.
+**How much memory do I get back?**
+Less than the number in the menu. That number is what moved out of memory. Windows keeps part of it in a compressed form.
 
-**Chrome processes.** Two runs with sleep, two without, six sites each. After the loading stage, 13 and 12 processes ended
-in the runs with sleep, and 18 and 12 in the runs without. All ended normally (exit code 0), and all six pages stayed open.
+**Can I lose work?**
+Nothing was lost in our tests, but save your work before you rely on an early version. If App Sleep crashes or is closed,
+Windows wakes every app by itself.
 
-**Frozen windows.** While Chrome slept, 5 of its 10 windows stopped answering messages. A program that sends a message to
-every window, and sets no time limit, would wait until Chrome wakes.
+**What about downloads?**
+An app that downloads stays awake. Very slow downloads, below about 60 KB per second, can be missed.
 
-**What the rules leave to sleep.** The app in use, chat apps, and anything playing sound must stay awake. An app without a
-window cannot be woken by a click. On the laptop we looked at, that left about 0.6 GB, all in small tools.
+**Which Windows do I need?**
+Windows 11.
 
-## Still unknown
+**How do I remove it?**
+Click the moon, then **Quit**, and delete the file. It leaves nothing behind.
 
-- Whether a click on a frozen window can be noticed reliably. This needs a visible screen to test.
-- Everything about WhatsApp, Discord and Spotify.
-- Whether any of this is noticeable in daily use on 8 GB.
+## Build it
 
-## Run the checks
-
-You need Windows, Python 3.12, Chrome and VS Code. The checks start their own copies with empty profiles, show nothing on
-screen, and never touch your open apps. They do use memory.
+There is no download yet. With [Rust](https://rustup.rs) installed:
 
 ```
-pip install -r checks/requirements.txt
-python checks/wake.py 5 60 600
-python checks/processes.py sleep
-python checks/processes.py control
-python checks/windows.py
-python checks/feel.py
+cargo build --release
 ```
+
+The program is then in `target\release\app-sleep.exe`.
+
+## Help out
+
+- [Test an app and add it](CONTRIBUTING.md#add-an-app), without programming
+- [Look at the starter tasks](docs/issues)
+- [Read how the code works](docs/code.md)
 
 ## Similar projects
 
 - [Nyrna](https://github.com/Merrit/nyrna) freezes games and apps by hand. It does not free their memory.
-- [WinDoze](https://github.com/AkashKhamkar/WinDoze) is the closest to this idea. Its README explains the hard parts well.
+- [WinDoze](https://github.com/AkashKhamkar/WinDoze) also sleeps background apps. You choose the apps yourself.
+- Memory Saver in Chrome and sleeping tabs in Edge do this for single tabs. App Sleep does it for whole apps.
