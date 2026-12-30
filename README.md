@@ -5,7 +5,7 @@
 Free. No account. It sends nothing anywhere.
 
 > **Early version.** It works in our tests, but nobody has measured yet whether an 8 GB laptop feels faster with it.
-> [Help us find out](docs/issues/15-measure-whether-an-8-gb-laptop-gets-faster.md).
+> [Help us find out](https://github.com/Viranshul-P/app-sleep/issues/15).
 
 [How it works](#how-it-works) | [Apps](#apps) | [Questions](#questions) | [Help out](#help-out)
 
@@ -73,7 +73,7 @@ The program is then in `target\release\app-sleep.exe`.
 ## Help out
 
 - [Test an app and add it](CONTRIBUTING.md#add-an-app), without programming
-- [Look at the starter tasks](docs/issues)
+- [Pick a starter task](https://github.com/Viranshul-P/app-sleep/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22)
 - [Read how the code works](docs/code.md)
 
 ## Similar projects
