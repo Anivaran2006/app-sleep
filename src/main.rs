@@ -6,7 +6,7 @@ mod engine;
 mod rules;
 mod system;
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::time::Duration;
 
 use engine::{Engine, Options};
@@ -30,11 +30,39 @@ const FIRST_APP: usize = 100;
 
 thread_local! {
     static ENGINE: RefCell<Option<Engine>> = const { RefCell::new(None) };
+    static LAST_ASLEEP_COUNT: Cell<Option<usize>> = const { Cell::new(None) };
 }
 
 /// Runs `f` on the engine. Does nothing when the engine is already busy, which Windows can cause by calling us again.
 fn engine<T>(f: impl FnOnce(&mut Engine) -> T) -> Option<T> {
     ENGINE.with(|e| e.try_borrow_mut().ok()?.as_mut().map(f))
+}
+fn update_icon_tip(hwnd: HWND) {
+    let Some(count) = engine(Engine::asleep_count) else {
+        return;
+    };
+
+    LAST_ASLEEP_COUNT.with(|last| {
+        if last.get() == Some(count) {
+            return;
+        }
+
+        last.set(Some(count));
+
+        let text = if count == 1 {
+            "App Sleep - 1 app asleep".to_string()
+        } else {
+            format!("App Sleep - {count} apps asleep")
+        };
+
+        let mut i = icon(hwnd);
+        i.uFlags = NIF_TIP;
+        put(&text, &mut i.szTip);
+
+        unsafe {
+            _ = Shell_NotifyIconW(NIM_MODIFY, &i);
+        }
+    });
 }
 
 fn main() {
