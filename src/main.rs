@@ -176,8 +176,7 @@ fn run(options: Options, status: bool, test: Option<String>) -> Result<()> {
 }
 
 unsafe extern "system" fn switched(_: HWINEVENTHOOK, _: u32, w: HWND, _: i32, _: i32, _: u32, _: u32) {
-    engine(|e| e.wake_owner_of_window(system::owner(w)));
-    update_icon_tip(w);
+    engine(|e| e.wake_owner_of_window(system::owner(w)))
     }
 
 unsafe extern "system" fn window(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
@@ -219,6 +218,8 @@ fn add_icon(hwnd: HWND) {
         i.hIcon = CreateIconFromResourceEx(moon, true, 0x30000, 32, 32, LR_DEFAULTCOLOR).unwrap_or_default();
         _ = Shell_NotifyIconW(NIM_ADD, &i);
     }
+        LAST_ASLEEP_COUNT.with(|last| last.set(None));
+update_icon_tip(hwnd);
 }
 
 fn notify(hwnd: HWND, text: &str) {
