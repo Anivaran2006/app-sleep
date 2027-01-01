@@ -53,6 +53,16 @@ impl Engine {
         Self { apps, freezer, options, open: HashMap::new(), trying: None, paused: false }
     }
 
+    /// The current inactivity threshold.
+    pub fn unused(&self) -> Duration {
+        self.options.unused
+    }
+
+    /// Change how long an app must be inactive before it may sleep.
+    pub fn set_unused(&mut self, unused: Duration) {
+        self.options.unused = unused;
+    }
+
     /// One round. Call it every few seconds.
     pub fn tick(&mut self) {
         if self.look().is_err() {
