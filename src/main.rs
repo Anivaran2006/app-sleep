@@ -77,7 +77,7 @@ fn main() {
             _ = AttachConsole(ATTACH_PARENT_PROCESS);
         }
     }
-    let (options, status, test) = match read_arguments(std::env::args().skip(1)) {
+    let (options, status, test, unused_overridden) = match read_arguments(std::env::args().skip(1)) {
         Ok(found) => found,
         Err(why) => {
             eprintln!("{why}\n\nUse: app-sleep [--status] [--unused SECONDS] [--always] [--only PROCESS_ID] [--test PROGRAM.EXE]");
