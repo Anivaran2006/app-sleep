@@ -30,7 +30,9 @@ cargo run -- --status
 | --- | --- |
 | `--status` | Prints what it would do with each open app, then stops. Changes nothing |
 | `--always` | Acts as if memory is always short |
-| `--unused 5` | Apps may sleep after 5 seconds without use, not 10 minutes |
+| `--unused 5` | Overrides the saved setting for this run; apps may sleep after 5 seconds without use |
+
+Without `--unused`, the selected 5, 10, 30 or 60-minute menu setting is saved under `%APPDATA%\\AppSleep\\unused-seconds` and reused after restart. The command-line option always takes precedence.
 | `--test Code.exe` | Same as **Test an app for 1 minute** in the menu, and prints the message |
 | `--only 1234` | Touches only the app with this process number |
 
