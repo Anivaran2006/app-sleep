@@ -13,12 +13,15 @@ fn allowed(seconds: u64) -> bool {
     ALLOWED_SECONDS.contains(&seconds)
 }
 
+fn parse_seconds(text: &str) -> Option<u64> {
+    text.trim().parse::<u64>().ok().filter(|seconds| allowed(*seconds))
+}
+
 /// Read the saved preference. Missing, invalid or unreadable settings fall back to ten minutes.
 pub fn load() -> Duration {
     let seconds = settings_path()
         .and_then(|path| std::fs::read_to_string(path).ok())
-        .and_then(|text| text.trim().parse::<u64>().ok())
-        .filter(|seconds| allowed(*seconds))
+        .and_then(|text| parse_seconds(&text))
         .unwrap_or(DEFAULT_SECONDS);
     Duration::from_secs(seconds)
 }
@@ -51,7 +54,10 @@ mod tests {
     }
 
     #[test]
-    fn missing_or_invalid_settings_use_ten_minutes() {
-        assert_eq!(load(), Duration::from_secs(DEFAULT_SECONDS));
+    fn missing_or_invalid_settings_use_the_default() {
+        assert_eq!(parse_seconds("not a number"), None);
+        assert_eq!(parse_seconds("900"), None);
+        assert_eq!(parse_seconds("300"), Some(300));
+        assert_eq!(Duration::from_secs(DEFAULT_SECONDS), Duration::from_secs(10 * 60));
     }
 }
