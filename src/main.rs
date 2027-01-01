@@ -154,6 +154,7 @@ fn run(options: Options, status: bool, test: Option<String>) -> Result<()> {
             None,
         )?;
         add_icon(hwnd);
+        update_icon_tip(hwnd);
         // Restoring a minimized window and switching to a window both end in one of these two.
         for event in [EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_MINIMIZEEND] {
             _ = SetWinEventHook(event, event, None, Some(switched), 0, 0, WINEVENT_OUTOFCONTEXT);
@@ -176,12 +177,14 @@ fn run(options: Options, status: bool, test: Option<String>) -> Result<()> {
 
 unsafe extern "system" fn switched(_: HWINEVENTHOOK, _: u32, w: HWND, _: i32, _: i32, _: u32, _: u32) {
     engine(|e| e.wake_owner_of_window(system::owner(w)));
-}
+    update_icon_tip(w);
+    }
 
 unsafe extern "system" fn window(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     match message {
         WM_TIMER => {
-            engine(Engine::tick);
+    engine(Engine::tick);
+    update_icon_tip(hwnd);
         }
         TRAY if matches!(lparam.0 as u32, WM_RBUTTONUP | WM_LBUTTONUP) => show_menu(hwnd),
         WM_ENDSESSION if wparam.0 != 0 => {
