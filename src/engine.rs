@@ -220,14 +220,8 @@ impl Engine {
             None => format!("Windows did not let us put {exe} to sleep."),
         }
     }
-/// Returns the number of apps currently asleep.
-pub fn asleep_count(&self) -> usize {
-    self.open
-        .values()
-        .filter(|app| app.asleep.is_some())
-        .count()
 }
-}
+
 impl Open {
     fn new(app: &App, now: Instant) -> Self {
         let facts = Facts {
