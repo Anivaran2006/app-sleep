@@ -6,7 +6,7 @@ mod engine;
 mod rules;
 mod system;
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::time::Duration;
 
 use engine::{Engine, Options};
@@ -30,11 +30,39 @@ const FIRST_APP: usize = 100;
 
 thread_local! {
     static ENGINE: RefCell<Option<Engine>> = const { RefCell::new(None) };
+    static LAST_ASLEEP_COUNT: Cell<Option<usize>> = const { Cell::new(None) };
 }
 
 /// Runs `f` on the engine. Does nothing when the engine is already busy, which Windows can cause by calling us again.
 fn engine<T>(f: impl FnOnce(&mut Engine) -> T) -> Option<T> {
     ENGINE.with(|e| e.try_borrow_mut().ok()?.as_mut().map(f))
+}
+fn update_icon_tip(hwnd: HWND) {
+    let Some(count) = engine(Engine::asleep_count) else {
+        return;
+    };
+
+    LAST_ASLEEP_COUNT.with(|last| {
+        if last.get() == Some(count) {
+            return;
+        }
+
+        last.set(Some(count));
+
+        let text = if count == 1 {
+            "App Sleep - 1 app asleep".to_string()
+        } else {
+            format!("App Sleep - {count} apps asleep")
+        };
+
+        let mut i = icon(hwnd);
+        i.uFlags = NIF_TIP;
+        put(&text, &mut i.szTip);
+
+        unsafe {
+            _ = Shell_NotifyIconW(NIM_MODIFY, &i);
+        }
+    });
 }
 
 fn main() {
@@ -126,6 +154,7 @@ fn run(options: Options, status: bool, test: Option<String>) -> Result<()> {
             None,
         )?;
         add_icon(hwnd);
+        update_icon_tip(hwnd);
         // Restoring a minimized window and switching to a window both end in one of these two.
         for event in [EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_MINIMIZEEND] {
             _ = SetWinEventHook(event, event, None, Some(switched), 0, 0, WINEVENT_OUTOFCONTEXT);
@@ -148,12 +177,13 @@ fn run(options: Options, status: bool, test: Option<String>) -> Result<()> {
 
 unsafe extern "system" fn switched(_: HWINEVENTHOOK, _: u32, w: HWND, _: i32, _: i32, _: u32, _: u32) {
     engine(|e| e.wake_owner_of_window(system::owner(w)));
-}
+    }
 
 unsafe extern "system" fn window(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     match message {
         WM_TIMER => {
-            engine(Engine::tick);
+    engine(Engine::tick);
+    update_icon_tip(hwnd);
         }
         TRAY if matches!(lparam.0 as u32, WM_RBUTTONUP | WM_LBUTTONUP) => show_menu(hwnd),
         WM_ENDSESSION if wparam.0 != 0 => {
@@ -188,6 +218,8 @@ fn add_icon(hwnd: HWND) {
         i.hIcon = CreateIconFromResourceEx(moon, true, 0x30000, 32, 32, LR_DEFAULTCOLOR).unwrap_or_default();
         _ = Shell_NotifyIconW(NIM_ADD, &i);
     }
+        LAST_ASLEEP_COUNT.with(|last| last.set(None));
+update_icon_tip(hwnd);
 }
 
 fn notify(hwnd: HWND, text: &str) {
