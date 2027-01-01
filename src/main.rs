@@ -176,7 +176,7 @@ fn run(options: Options, status: bool, test: Option<String>) -> Result<()> {
 }
 
 unsafe extern "system" fn switched(_: HWINEVENTHOOK, _: u32, w: HWND, _: i32, _: i32, _: u32, _: u32) {
-    engine(|e| e.wake_owner_of_window(system::owner(w)))
+    engine(|e| e.wake_owner_of_window(system::owner(w)));
     }
 
 unsafe extern "system" fn window(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
