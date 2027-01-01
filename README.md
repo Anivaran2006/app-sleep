@@ -15,7 +15,7 @@ Free. No account. It sends nothing anywhere.
 
 1. [Download `app-sleep.exe`](https://github.com/Viranshul-P/app-sleep/releases) and start it. A moon appears next to the clock.
 2. Work as usual. When less than a fifth of your memory is free, the app you have not used for longest falls asleep. One at
-   a time, and only after 10 minutes without use.
+   a time, and only after the selected idle period (5, 10, 30 or 60 minutes; 10 minutes by default).
 3. Open the sleeping app. It wakes up.
 
 Click the moon to see what is asleep, wake everything, or pause.
