@@ -4,6 +4,7 @@
 mod apps;
 mod engine;
 mod rules;
+mod settings;
 mod system;
 
 use std::cell::{Cell, RefCell};
@@ -26,6 +27,10 @@ const EVERY_MS: u32 = 5000;
 const WAKE: usize = 1;
 const PAUSE: usize = 2;
 const QUIT: usize = 3;
+const UNUSED_5: usize = 4;
+const UNUSED_10: usize = 5;
+const UNUSED_30: usize = 6;
+const UNUSED_60: usize = 7;
 const FIRST_APP: usize = 100;
 
 thread_local! {
@@ -79,18 +84,19 @@ fn main() {
             std::process::exit(2);
         }
     };
-    if let Err(e) = run(options, status, test) {
+    if let Err(e) = run(options, status, test, unused_overridden) {
         say(&format!("App Sleep had to stop: {}", e.message()));
         std::process::exit(1);
     }
 }
 
 /// The options, whether to print the status only, and a program to test right away.
-type Arguments = (Options, bool, Option<String>);
+type Arguments = (Options, bool, Option<String>, bool);
 
 fn read_arguments(mut args: impl Iterator<Item = String>) -> std::result::Result<Arguments, String> {
     let mut options = Options { unused: rules::UNUSED, always: false, only: None };
     let (mut status, mut test) = (false, None);
+    let mut unused_overridden = false;
     while let Some(arg) = args.next() {
         if arg == "--test" {
             test = Some(args.next().ok_or("--test needs a program, such as Code.exe")?);
@@ -100,15 +106,18 @@ fn read_arguments(mut args: impl Iterator<Item = String>) -> std::result::Result
         match arg.as_str() {
             "--status" => status = true,
             "--always" => options.always = true,
-            "--unused" => options.unused = Duration::from_secs(number()?.into()),
+            "--unused" => {
+                options.unused = Duration::from_secs(number()?.into());
+                unused_overridden = true;
+            },
             "--only" => options.only = Some(number()?),
             _ => return Err(format!("I do not know {arg}")),
         }
     }
-    Ok((options, status, test))
+    Ok((options, status, test, unused_overridden))
 }
 
-fn run(options: Options, status: bool, test: Option<String>) -> Result<()> {
+fn run(mut options: Options, status: bool, test: Option<String>, unused_overridden: bool) -> Result<()> {
     unsafe {
         _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok()?;
@@ -117,6 +126,9 @@ fn run(options: Options, status: bool, test: Option<String>) -> Result<()> {
             return Ok(());
         };
         let testing = options.only.is_some();
+        if !unused_overridden {
+            options.unused = settings::load();
+        }
         let mut e = Engine::new(apps::load(), freezer, options);
         if status {
             e.look()?;
@@ -236,13 +248,17 @@ fn say(text: &str) {
 }
 
 unsafe fn show_menu(hwnd: HWND) {
-    let Some((lines, programs, paused)) = engine(|e| {
+    let Some((lines, programs, paused, unused)) = engine(|e| {
         _ = e.look();
-        (e.lines(), e.can_try(), e.paused)
+        (e.lines(), e.can_try(), e.paused, e.unused())
     }) else {
         return;
     };
-    let (Ok(menu), Ok(tests)) = (CreatePopupMenu(), CreatePopupMenu()) else { return };
+    let (Ok(menu), Ok(tests), Ok(unused_menu)) =
+        (CreatePopupMenu(), CreatePopupMenu(), CreatePopupMenu())
+    else {
+        return;
+    };
     // "&" would underline the next letter.
     let add = |to: HMENU, flags: MENU_ITEM_FLAGS, id: usize, text: &str| {
         _ = AppendMenuW(to, flags, id, &HSTRING::from(text.replace('&', "&&")));
@@ -260,6 +276,16 @@ unsafe fn show_menu(hwnd: HWND) {
         add(tests, MF_STRING, FIRST_APP + n, program);
     }
     add(menu, MF_POPUP, tests.0 as usize, "Test an app for 1 minute");
+    for (id, seconds, label) in [
+        (UNUSED_5, 5 * 60, "5 minutes"),
+        (UNUSED_10, 10 * 60, "10 minutes"),
+        (UNUSED_30, 30 * 60, "30 minutes"),
+        (UNUSED_60, 60 * 60, "60 minutes"),
+    ] {
+        let flags = if unused == Duration::from_secs(seconds) { MF_CHECKED } else { MF_STRING };
+        add(unused_menu, flags, id, label);
+    }
+    add(menu, MF_POPUP, unused_menu.0 as usize, "Unused time before sleep");
     _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
     add(menu, MF_STRING, QUIT, "Quit");
 
@@ -271,6 +297,10 @@ unsafe fn show_menu(hwnd: HWND) {
     _ = DestroyMenu(menu);
     match picked {
         WAKE => _ = engine(Engine::wake_all),
+        UNUSED_5 => set_unused(hwnd, 5 * 60),
+        UNUSED_10 => set_unused(hwnd, 10 * 60),
+        UNUSED_30 => set_unused(hwnd, 30 * 60),
+        UNUSED_60 => set_unused(hwnd, 60 * 60),
         PAUSE => {
             engine(|e| {
                 e.paused = !e.paused;
@@ -289,6 +319,16 @@ unsafe fn show_menu(hwnd: HWND) {
     }
 }
 
+fn set_unused(hwnd: HWND, seconds: u64) {
+    match settings::save(seconds) {
+        Ok(()) => {
+            engine(|e| e.set_unused(Duration::from_secs(seconds)));
+            notify(hwnd, &format!("Apps may sleep after {} minutes of inactivity.", seconds / 60));
+        }
+        Err(_) => notify(hwnd, "Could not save the idle-time setting. The previous setting remains active."),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -296,10 +336,11 @@ mod tests {
     #[test]
     fn arguments_are_read() {
         let read = |line: &str| read_arguments(line.split_whitespace().map(String::from));
-        let (o, status, test) = read("--status --unused 5 --always --only 42 --test Code.exe").unwrap();
-        assert!(status && o.always && o.only == Some(42) && o.unused == Duration::from_secs(5));
+        let (o, status, test, overridden) = read("--status --unused 5 --always --only 42 --test Code.exe").unwrap();
+        assert!(status && overridden && o.always && o.only == Some(42) && o.unused == Duration::from_secs(5));
         assert_eq!(test.as_deref(), Some("Code.exe"));
         assert!(read("--unused").is_err());
+        assert!(!read("--status").unwrap().3);
         assert!(read("--test").is_err());
         assert!(read("--nonsense").is_err());
     }
