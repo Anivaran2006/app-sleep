@@ -30,6 +30,8 @@ const FIRST_APP: usize = 100;
 
 thread_local! {
     static ENGINE: RefCell<Option<Engine>> = const { RefCell::new(None) };
+    static WINDOW: RefCell<Option<HWND>> = const { RefCell::new(None) };
+    static LAST_TIP: RefCell<Option<String>> = const { RefCell::new(None) };
 }
 
 /// Runs `f` on the engine. Does nothing when the engine is already busy, which Windows can cause by calling us again.
@@ -125,6 +127,7 @@ fn run(options: Options, status: bool, test: Option<String>) -> Result<()> {
             Some(instance),
             None,
         )?;
+        WINDOW.with(|w| *w.borrow_mut() = Some(hwnd));
         add_icon(hwnd);
         // Restoring a minimized window and switching to a window both end in one of these two.
         for event in [EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_MINIMIZEEND] {
@@ -132,8 +135,14 @@ fn run(options: Options, status: bool, test: Option<String>) -> Result<()> {
         }
         SetTimer(Some(hwnd), 1, EVERY_MS, None);
         match test {
-            Some(program) => println!("{}", engine(|e| e.try_app(&program)).unwrap_or_default()),
-            None => _ = engine(Engine::tick),
+            Some(program) => {
+                println!("{}", engine(|e| e.try_app(&program)).unwrap_or_default());
+                update_tip(hwnd);
+            }
+            None => {
+                _ = engine(Engine::tick);
+                update_tip(hwnd);
+            }
         }
         let mut m = MSG::default();
         while GetMessageW(&mut m, None, 0, 0).as_bool() {
@@ -148,12 +157,18 @@ fn run(options: Options, status: bool, test: Option<String>) -> Result<()> {
 
 unsafe extern "system" fn switched(_: HWINEVENTHOOK, _: u32, w: HWND, _: i32, _: i32, _: u32, _: u32) {
     engine(|e| e.wake_owner_of_window(system::owner(w)));
+    WINDOW.with(|win| {
+        if let Some(hwnd) = *win.borrow() {
+            update_tip(hwnd);
+        }
+    });
 }
 
 unsafe extern "system" fn window(hwnd: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     match message {
         WM_TIMER => {
             engine(Engine::tick);
+            update_tip(hwnd);
         }
         TRAY if matches!(lparam.0 as u32, WM_RBUTTONUP | WM_LBUTTONUP) => show_menu(hwnd),
         WM_ENDSESSION if wparam.0 != 0 => {
@@ -188,6 +203,9 @@ fn add_icon(hwnd: HWND) {
         i.hIcon = CreateIconFromResourceEx(moon, true, 0x30000, 32, 32, LR_DEFAULTCOLOR).unwrap_or_default();
         _ = Shell_NotifyIconW(NIM_ADD, &i);
     }
+    // Explorer may have restarted and forgotten the tooltip; force a refresh.
+    LAST_TIP.with(|last| *last.borrow_mut() = None);
+    update_tip(hwnd);
 }
 
 fn notify(hwnd: HWND, text: &str) {
@@ -195,6 +213,32 @@ fn notify(hwnd: HWND, text: &str) {
     i.uFlags = NIF_INFO;
     put("App Sleep", &mut i.szInfoTitle);
     put(text, &mut i.szInfo);
+    unsafe { _ = Shell_NotifyIconW(NIM_MODIFY, &i) };
+}
+
+/// What the moon's hover text should say for this many asleep apps.
+fn asleep_tip(count: usize) -> String {
+    match count {
+        0 => "App Sleep".into(),
+        1 => "1 app asleep".into(),
+        n => format!("{n} apps asleep"),
+    }
+}
+
+/// Sets the hover text to say how many apps are asleep, only when it changes.
+/// Leaves the old text alone when the engine is busy and can't tell right now.
+fn update_tip(hwnd: HWND) {
+    let Some(count) = engine(|e| e.asleep()) else { return };
+    let tip = asleep_tip(count);
+    LAST_TIP.with(|last| {
+        if last.borrow().as_deref() == Some(tip.as_str()) {
+            return;
+        }
+        *last.borrow_mut() = Some(tip.clone());
+    });
+    let mut i = icon(hwnd);
+    i.uFlags = NIF_TIP;
+    put(&tip, &mut i.szTip);
     unsafe { _ = Shell_NotifyIconW(NIM_MODIFY, &i) };
 }
 
@@ -210,6 +254,7 @@ unsafe fn show_menu(hwnd: HWND) {
     }) else {
         return;
     };
+    update_tip(hwnd);
     let (Ok(menu), Ok(tests)) = (CreatePopupMenu(), CreatePopupMenu()) else { return };
     // "&" would underline the next letter.
     let add = |to: HMENU, flags: MENU_ITEM_FLAGS, id: usize, text: &str| {
@@ -255,6 +300,7 @@ unsafe fn show_menu(hwnd: HWND) {
         }
         _ => {}
     }
+    update_tip(hwnd);
 }
 
 #[cfg(test)]
@@ -270,5 +316,13 @@ mod tests {
         assert!(read("--unused").is_err());
         assert!(read("--test").is_err());
         assert!(read("--nonsense").is_err());
+    }
+
+    #[test]
+    fn asleep_tip_words() {
+        assert_eq!(asleep_tip(0), "App Sleep");
+        assert_eq!(asleep_tip(1), "1 app asleep");
+        assert_eq!(asleep_tip(2), "2 apps asleep");
+        assert_eq!(asleep_tip(10), "10 apps asleep");
     }
 }
