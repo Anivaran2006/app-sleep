@@ -21,8 +21,8 @@ pub struct Facts {
     pub in_view: bool,
     /// It plays sound or uses the microphone.
     pub sound: bool,
-    /// It started a program that is not part of it, such as a build in a terminal.
-    pub runs_others: bool,
+    /// A program it started that is not part of it, such as a build in a terminal.
+    pub runs_others: Option<String>,
     /// Processes that could sleep.
     pub helpers: usize,
     pub unused: Duration,
@@ -31,18 +31,20 @@ pub struct Facts {
 
 impl Facts {
     /// Why it must stay awake whatever happens to memory.
-    pub fn must_stay_awake(&self) -> Option<&'static str> {
-        [
+    pub fn must_stay_awake(&self) -> Option<String> {
+        let others = self.runs_others.as_ref().map(|p| format!("awake, running {p}"));
+        let why = [
             (!self.allowed, "always awake"),
             (!self.has_window, "awake, no window to wake it with"),
             (self.in_view, "awake, on screen"),
             (self.sound, "awake, using sound or the microphone"),
-            (self.runs_others, "awake, running another program"),
+            (others.is_some(), others.as_deref().unwrap_or_default()),
             (self.quiet < QUIET, "awake, using the internet"),
             (self.helpers == 0, "awake, nothing in it can sleep"),
         ]
         .into_iter()
-        .find_map(|(yes, why)| yes.then_some(why))
+        .find_map(|(yes, why)| yes.then(|| why.into()));
+        why
     }
 }
 
@@ -70,7 +72,7 @@ mod tests {
             has_window: true,
             in_view: false,
             sound: false,
-            runs_others: false,
+            runs_others: None,
             helpers: 5,
             unused: t,
             quiet: t,
@@ -86,12 +88,14 @@ mod tests {
     #[test]
     fn each_rule_alone_keeps_an_app_awake() {
         assert_eq!(idle(60).must_stay_awake(), None);
+        let building = Facts { runs_others: Some("cargo.exe".into()), ..idle(60) };
+        assert_eq!(building.must_stay_awake().as_deref(), Some("awake, running cargo.exe"));
         let rules: [fn(&mut Facts); 7] = [
             |f| f.allowed = false,
             |f| f.has_window = false,
             |f| f.in_view = true,
             |f| f.sound = true,
-            |f| f.runs_others = true,
+            |f| f.runs_others = Some("cargo.exe".into()),
             |f| f.quiet = Duration::from_secs(5),
             |f| f.helpers = 0,
         ];

@@ -195,7 +195,7 @@ impl Engine {
         self.trying = Some(App {
             name: exe.trim_end_matches(".exe").into(),
             exe: exe.into(),
-            helpers: vec!["msedgewebview2.exe".into(), "crashpad_handler.exe".into()],
+            helpers: vec!["msedgewebview2.exe".into(), "crashpad_handler.exe".into(), "crashhelper.exe".into()],
             sleep: Sleep::Yes,
             breaks: String::new(),
             tested: None,
@@ -234,7 +234,7 @@ impl Open {
             has_window: false,
             in_view: false,
             sound: false,
-            runs_others: false,
+            runs_others: None,
             helpers: 0,
             unused: Duration::ZERO,
             quiet: Duration::ZERO,
@@ -306,9 +306,9 @@ impl<'a> Tree<'a> {
             .is_none_or(|parent| !parent.exe.eq_ignore_ascii_case(&p.exe) || !self.is_child(parent.pid, p.pid))
     }
 
-    /// The app's processes, and whether it also runs programs that are not part of it.
-    fn members(&self, first: &Process, app: &App) -> (Vec<u32>, bool) {
-        let (mut pids, mut others, mut next) = (vec![first.pid], false, 0);
+    /// The app's processes, and a program it runs that is not part of it.
+    fn members(&self, first: &Process, app: &App) -> (Vec<u32>, Option<String>) {
+        let (mut pids, mut others, mut next) = (vec![first.pid], None, 0);
         while next < pids.len() {
             let parent = pids[next];
             for child in self.children.get(&parent).into_iter().flatten() {
@@ -317,7 +317,7 @@ impl<'a> Tree<'a> {
                 } else if app.owns(&child.exe) {
                     pids.push(child.pid);
                 } else {
-                    others = true;
+                    others = Some(child.exe.clone());
                 }
             }
             next += 1;
