@@ -2,6 +2,6 @@
   "name": "Vivaldi",
   "exe": "vivaldi.exe",
   "sleep": "yes",
-  "breaks": "Tabs, form text and new pages worked after waking. Background notifications, downloads and Vivaldi Mail/Calendar were not tested.",
+  "breaks": "Gmail website notifications did not appear while Vivaldi slept in one test. Vivaldi Mail and Calendar were not tested.",
   "tested": "8.3.4191.69"
 }
